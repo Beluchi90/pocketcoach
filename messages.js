@@ -250,6 +250,15 @@ function startMessage() {
   return `Welcome back! ☀️\nYou will get your daily update at 8am.`;
 }
 
+function eveningCheckInMessage(user, balance) {
+  const name = user.name || 'friend';
+  return (
+    `Evening ${name} 🌙\n` +
+    `${balance.daysLeft} day${balance.daysLeft === 1 ? '' : 's'} to payday. R${balance.remaining.toLocaleString('en-ZA')} left.\n` +
+    `Log anything you spent today — just type it, e.g. "lunch 45" 💬`
+  );
+}
+
 function fallbackMessage(step) {
   if (step && step !== 'complete') {
     return `Something went wrong on my end. Please send that again!`;
@@ -291,5 +300,6 @@ module.exports = {
   startMessage,
   fallbackMessage,
   casualReply,
+  eveningCheckInMessage,
   formatR,
 };

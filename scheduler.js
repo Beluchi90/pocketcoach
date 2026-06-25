@@ -13,6 +13,7 @@ const {
   monthlyProgressReport,
   salaryCountdownMessage,
 } = require('./budgetCalculator');
+const { eveningCheckInMessage } = require('./messages');
 const { sendMessage } = require('./whatsapp');
 const { getWednesdayTip } = require('./claude');
 
@@ -28,7 +29,7 @@ async function sendDailyMorningMessages() {
       const cycleStart = getCycleStart(user.payday_day);
       const transactions = await getCycleTransactions(user.id, cycleStart);
       const balance = calculateBalance(user, transactions);
-      const msg = formatDailyMorning(user, balance);
+      const msg = formatDailyMorning(user, balance, transactions);
       await sendMessage(user.phone, msg);
     } catch (err) {
       console.error(`Daily message failed for ${user.phone}:`, err.message);
@@ -151,7 +152,35 @@ async function sendRenewalReminders() {
   }
 }
 
+async function sendEveningCheckIns() {
+  const users = await getAllActiveUsers();
+
+  for (const user of users) {
+    if (!user.daily_messages_enabled) continue;
+
+    try {
+      const cycleStart = getCycleStart(user.payday_day);
+      const transactions = await getCycleTransactions(user.id, cycleStart);
+      const balance = calculateBalance(user, transactions);
+      const msg = eveningCheckInMessage(user, balance);
+      await sendMessage(user.phone, msg);
+    } catch (err) {
+      console.error(`Evening check-in failed for ${user.phone}:`, err.message);
+    }
+  }
+}
+
 function startScheduler() {
+  // Daily 7pm — evening check-in
+  cron.schedule(
+    '0 19 * * *',
+    () => {
+      console.log('[cron] Evening check-ins');
+      sendEveningCheckIns().catch(console.error);
+    },
+    { timezone: TZ }
+  );
+
   // Daily 8am — balance update
   cron.schedule(
     '0 8 * * *',
@@ -196,4 +225,5 @@ module.exports = {
   sendSalaryCountdowns,
   sendPaydayReports,
   sendRenewalReminders,
+  sendEveningCheckIns,
 };

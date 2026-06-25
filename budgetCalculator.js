@@ -100,13 +100,26 @@ function formatBalanceMessage(user, balance) {
   );
 }
 
-function formatDailyMorning(user, balance) {
+function formatDailyMorning(user, balance, transactions = []) {
   const name = user.name || 'there';
-  return (
+  const score = calculateDailyScore(balance);
+  const velocity = spendingVelocity(transactions, balance.safeToday);
+
+  let scoreEmoji = '🟢';
+  if (score < 50) scoreEmoji = '🔴';
+  else if (score < 75) scoreEmoji = '🟡';
+
+  let msg =
     `Morning ${name}! ☀️\n` +
     `R${balance.remaining.toLocaleString('en-ZA')} left for ${balance.daysLeft} days.\n` +
-    `Safe to spend today: R${balance.safeToday.toLocaleString('en-ZA')}`
-  );
+    `Safe to spend today: R${balance.safeToday.toLocaleString('en-ZA')}\n` +
+    `Daily score: ${score}/100 ${scoreEmoji}`;
+
+  if (velocity.overBudget) {
+    msg += `\n\nHeads up — you already spent R${velocity.todaySpend.toLocaleString('en-ZA')} today vs your R${balance.safeToday.toLocaleString('en-ZA')} daily limit. Take it easy today 🙏`;
+  }
+
+  return msg;
 }
 
 function canAfford(user, balance, amount) {
@@ -192,6 +205,43 @@ function monthlyProgressReport(user, balance, transactions) {
   );
 }
 
+/**
+ * Daily score 0–100 based on how well the user is pacing their spending.
+ * 100 = on budget or under. Drops as overspending grows.
+ */
+function calculateDailyScore(balance) {
+  const { discretionary, spent, daysLeft } = balance;
+  if (discretionary <= 0) return 50;
+
+  const totalDays = daysLeft + Math.round((spent / discretionary) * daysLeft) || daysLeft;
+  const daysElapsed = Math.max(1, totalDays - daysLeft);
+  const expectedSpend = (discretionary / totalDays) * daysElapsed;
+
+  if (expectedSpend <= 0) return 100;
+
+  const ratio = spent / expectedSpend;
+  const score = Math.round(100 / ratio);
+  return Math.min(100, Math.max(0, score));
+}
+
+/**
+ * How much was spent today vs the safe daily amount.
+ */
+function spendingVelocity(transactions, safeToday, fromDate = new Date()) {
+  const today = new Date(fromDate);
+  today.setHours(0, 0, 0, 0);
+
+  const todaySpend = (transactions || [])
+    .filter((t) => {
+      const d = new Date(t.created_at);
+      d.setHours(0, 0, 0, 0);
+      return d.getTime() === today.getTime();
+    })
+    .reduce((sum, t) => sum + (Number(t.amount) || 0), 0);
+
+  return { todaySpend, safeToday, overBudget: todaySpend > safeToday };
+}
+
 function salaryCountdownMessage(user, daysLeft) {
   return (
     `⏳ Payday countdown for ${user.name || 'you'}!\n\n` +
@@ -216,4 +266,6 @@ module.exports = {
   goalProgress,
   monthlyProgressReport,
   salaryCountdownMessage,
+  calculateDailyScore,
+  spendingVelocity,
 };
